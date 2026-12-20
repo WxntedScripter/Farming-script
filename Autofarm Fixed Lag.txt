@@ -1,0 +1,981 @@
+--==================================================
+-- WXNTED HUB - COMBAT, VISUALS & BUTTONS (NO INTRO)
+--==================================================
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CollectionService = game:GetService("CollectionService")
+local Workspace = game:GetService("Workspace")
+local CoreGui = game:GetService("CoreGui")
+
+local GEnv = (typeof(getgenv) == "function" and getgenv()) or _G
+if type(GEnv) ~= "table" then
+	GEnv = {}
+end
+
+local LocalPlayer = Players.LocalPlayer
+if not LocalPlayer then
+	Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+	LocalPlayer = Players.LocalPlayer
+end
+
+local GuiParent = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 15)
+if typeof(gethui) == "function" then
+	local ok, h = pcall(gethui)
+	if ok and h then
+		GuiParent = h
+	end
+elseif not GuiParent then
+	local okCore, c = pcall(function() return CoreGui end)
+	if okCore and c then
+		GuiParent = c
+	end
+end
+if not GuiParent then
+	GuiParent = LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local function toTex(id)
+	local s = tostring(id or ""):match("%d+") or tostring(id or "")
+	if s == "" then return "" end
+	if tostring(id):find("rbxthumb://", 1, true) or tostring(id):find("rbxassetid://", 1, true) then
+		return tostring(id)
+	end
+	return "rbxthumb://type=Asset&id=" .. s .. "&w=420&h=420"
+end
+
+local Cfg = {
+	IconLetter = "W",
+	TriggerDelay = 0.01,
+	BombIconTex = toTex("134992479691059"),
+	Outline = Color3.fromRGB(255, 255, 255),
+	Accent = Color3.fromRGB(238, 241, 245),
+	BgTop = Color3.fromRGB(24, 26, 29),
+	BgMid = Color3.fromRGB(14, 15, 17),
+	BgBot = Color3.fromRGB(9, 10, 12),
+	RowBg = Color3.fromRGB(23, 25, 29),
+	TrackOn = Color3.fromRGB(76, 82, 92),
+	PureBlack = Color3.fromRGB(0, 0, 0),
+	MinHitbox = 1,
+	MaxHitbox = 10,
+	AimbotBind = "WxntedAimbotCamera",
+	AntiFlingBind = "WxntedAntiFlingStepped",
+	AntiFlingMurdDistance = 50,
+	BombCooldown = 25,
+	SilentThrowMax = 200,
+	JumpToDropDelay = 0.14,
+	DropToJump2Window = 0.22,
+	FeetOffsetY = -3.1,
+	ForwardLead = 1.1,
+	FirstJumpBoost = 46,
+	SecondJumpBoost = 64,
+	BulletSpeed = 160,
+	AutoFarmMaxSpeed = 24,
+	AutoFarmUnderDepth = 5.2,
+	AutoFarmHeadReach = 0.65,
+	AutoFarmCollectDelay = 0.5,
+	AutoFarmCoinCacheTTL = 1.25,
+	AutoFarmContestRadius = 11,
+	AutoFarmContestEtaMargin = 1.15,
+	HubIconPos = UDim2.new(0.03, 0, 0.22, 0),
+	HeaderH = 56,
+	SidebarW = 180,
+	ProfileH = 56,
+	ColorMurder = Color3.fromRGB(235, 64, 52),
+	ColorSheriff = Color3.fromRGB(55, 145, 255),
+	ColorHero = Color3.fromRGB(255, 220, 45),
+	ColorInnocent = Color3.fromRGB(64, 224, 112),
+	ColorGunDrop = Color3.fromRGB(255, 225, 40),
+	ColorCoin = Color3.fromRGB(255, 210, 50),
+	ColorNearestCoin = Color3.fromRGB(110, 245, 255),
+	EspFillTransparency = 0.5,
+	EspOutlineTransparency = 0,
+}
+
+local TAB_ICON_IDS = {
+	Combat = "128134719121571",
+	Visuals = "124684794603342",
+	Buttons = "70938677040849",
+}
+
+local Aim = {
+	AntiFling = false,
+	LockOn = false,
+	SmoothPct = 85,
+	FovPct = 50,
+	FovMin = 30,
+	FovMax = 260,
+	Range = 500,
+	Trigger = false,
+	WallCheck = true,
+	Wallbang = false,
+	AutoGrabGun = false,
+	AutoKnifeSlash = false,
+	SilentThrow = false,
+	SlashMode = "Calm",
+	AuraStuds = 10,
+	PlayerHitboxExpander = false,
+	PlayerHitboxSize = 6,
+	KnifeThrowHitboxExpander = false,
+	KnifeThrowHitboxSize = 6,
+	ShowHitboxes = false,
+	KillAll = false,
+	AutoKillAll = false,
+	AutoKillSheriffHero = false,
+	SelectedKillTargetName = nil,
+}
+
+local Vis = {
+	AutoFlingAll = false,
+	AutoFarm = false,
+	PlayerEsp = false,
+	NameTags = false,
+	GunDropEsp = false,
+	CoinEsp = false,
+	NearestCoinEsp = false,
+}
+
+local SharedBtnCfg = {
+	BombVisible = false,
+	ShootMurdVisible = false,
+	GrabGunVisible = false,
+	ButtonsLocked = false,
+	GrabGun = { Size = 72, BgTransparency = 0, FgTransparency = 0, Roundness = 12 },
+	BombJump = { Size = 72, BgTransparency = 0, FgTransparency = 0, Roundness = 12 },
+	ShootMurd = { Size = 72, BgTransparency = 0, FgTransparency = 0, Roundness = 12 },
+}
+
+local S = {
+	destroyed = false,
+	uiReady = true,
+	roles = nil,
+	Murder = nil,
+	Sheriff = nil,
+	Hero = nil,
+	autoGrabToggleRef = nil,
+	roundActive = false,
+	charGraceUntil = 0,
+	bombJumpGraceUntil = 0,
+	bombJumping = false,
+	bombCooldownUntil = 0,
+	bombLastTap = 0,
+	grabbingGun = false,
+	lastRoleFetchClock = 0,
+	lastGunActivateClock = 0,
+	weaponOverrideTargetCF = nil,
+	weaponOverrideExpire = 0,
+	userDraggingCamera = false,
+	userThrowingKnife = false,
+	lockConn = nil,
+	triggerConn = nil,
+	shootMurdSpinConn = nil,
+	autoGrabTask = nil,
+	roleSyncTask = nil,
+	espLoopTask = nil,
+	autoFlingTask = nil,
+	autoFlingOriginCF = nil,
+	autoFlingActiveInstances = {},
+	autoFarmTask = nil,
+	autoFarmOriginCF = nil,
+	autoFarmSavedCollide = {},
+	autoFarmSavedAutoRotate = nil,
+	autoFarmNoClipChar = nil,
+	autoFarmLastNoClipScan = 0,
+	autoFarmPartsCache = {},
+	coinCache = {},
+	coinCacheExpires = 0,
+	slashConn = nil,
+	playerHitboxTask = nil,
+	knifeThrowHitboxTask = nil,
+	silentThrowAutoTask = nil,
+	wallbangSavedQuery = {},
+	wallbangLoopTask = nil,
+	expandedParts = {},
+	espObjects = {},
+	coinEspObjects = {},
+	nearestCoinEspObj = nil,
+	gunDropHighlightObj = nil,
+	tracksOn = {},
+	tabs = {},
+	pages = {},
+	fn = {},
+}
+
+local UI = {}
+
+for _, oldName in ipairs({ "WxntedHub", "ZytrixHub" }) do
+	local existing = GuiParent:FindFirstChild(oldName)
+	if existing then
+		existing:Destroy()
+	end
+end
+
+local function make(className, properties, parent)
+	local object = Instance.new(className)
+	for property, value in pairs(properties) do
+		if property == "Text" or property:find("Text") then
+			object.TextStrokeTransparency = 1
+		end
+		object[property] = value
+	end
+	if object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox") then
+		object.TextStrokeTransparency = 1
+	end
+	object.Parent = parent
+	return object
+end
+
+local function bindAssetFallback(imageLabel, assetId, onFailedLoad)
+	if not imageLabel or not assetId or tostring(assetId) == "" then return end
+	local rawId = tostring(assetId):match("%d+") or tostring(assetId)
+	local triedRaw = false
+	imageLabel:GetPropertyChangedSignal("IsLoaded"):Connect(function()
+		if not imageLabel.IsLoaded then
+			if not triedRaw then
+				triedRaw = true
+				imageLabel.Image = "rbxassetid://" .. rawId
+			elseif onFailedLoad then
+				onFailedLoad()
+			end
+		end
+	end)
+	task.delay(2.5, function()
+		if imageLabel and imageLabel.Parent and not imageLabel.IsLoaded then
+			if not triedRaw then
+				triedRaw = true
+				imageLabel.Image = "rbxassetid://" .. rawId
+			elseif onFailedLoad then
+				onFailedLoad()
+			end
+		end
+	end)
+end
+
+local function addBorderStroke(parent, color, thickness, transparency)
+	return make("UIStroke", {
+		Color = color or Cfg.Outline,
+		Thickness = thickness or 1.5,
+		Transparency = transparency or 0,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	}, parent)
+end
+
+local function round(parent, radius)
+	return make("UICorner", {
+		CornerRadius = UDim.new(0, radius)
+	}, parent)
+end
+
+local function hasValidCamera(cam)
+	if not cam or not cam.Parent then
+		return false
+	end
+	local vp = cam.ViewportSize
+	return vp and vp.X > 2 and vp.Y > 2
+end
+
+local function clampPositionToSafeViewport(position, size, topInset, bottomInset, sideMargin)
+	local camera = Workspace.CurrentCamera
+	if not hasValidCamera(camera) then
+		return position
+	end
+	local viewport = camera.ViewportSize
+	local absX = position.X.Scale * viewport.X + position.X.Offset
+	local absY = position.Y.Scale * viewport.Y + position.Y.Offset
+	local minX = sideMargin
+	local maxX = math.max(minX, viewport.X - size.X.Offset - sideMargin)
+	local minY = topInset
+	local maxY = math.max(minY, viewport.Y - size.Y.Offset - bottomInset)
+	return UDim2.fromOffset(math.clamp(absX, minX, maxX), math.clamp(absY, minY, maxY))
+end
+
+local function attachMobileDragAndTap(button, onTap)
+	local dragThreshold = 10
+	local activeTouch = nil
+	local touchStartPos = nil
+	local buttonStartPos = nil
+	local lastDragClock = 0
+	local moved = false
+
+	button.InputBegan:Connect(function(input)
+		if (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1) and not activeTouch then
+			activeTouch = input
+			touchStartPos = Vector2.new(input.Position.X, input.Position.Y)
+			buttonStartPos = button.Position
+			lastDragClock = 0
+			moved = false
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if not activeTouch or input ~= activeTouch then return end
+		if input.UserInputType ~= Enum.UserInputType.Touch and input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
+		local now = os.clock()
+		if now - lastDragClock < 0.025 then return end
+		lastDragClock = now
+		local delta = Vector2.new(input.Position.X, input.Position.Y) - touchStartPos
+		if delta.Magnitude > dragThreshold then
+			moved = true
+		end
+		if moved and buttonStartPos then
+			local rawPos = UDim2.new(
+				buttonStartPos.X.Scale,
+				buttonStartPos.X.Offset + delta.X,
+				buttonStartPos.Y.Scale,
+				buttonStartPos.Y.Offset + delta.Y
+			)
+			button.Position = clampPositionToSafeViewport(rawPos, button.Size, 8, 8, 8)
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if activeTouch and input == activeTouch then
+			local wasMoved = moved
+			activeTouch = nil
+			touchStartPos = nil
+			buttonStartPos = nil
+			moved = false
+			if not wasMoved and onTap then
+				onTap()
+			end
+		end
+	end)
+end
+
+local function bindButtonClick(button, callback)
+	local lastFire = 0
+	button.Activated:Connect(function()
+		local now = os.clock()
+		if now - lastFire < 0.08 then return end
+		lastFire = now
+		if callback then callback() end
+	end)
+end
+
+UI.ScreenGui = make("ScreenGui", {
+	Name = "WxntedHub",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	ZIndexBehavior = Enum.ZIndexBehavior.Global,
+	DisplayOrder = 100
+}, GuiParent)
+
+UserInputService.InputBegan:Connect(function(input, gp)
+	if gp then return end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		S.userThrowingKnife = true
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton2 then
+			S.userDraggingCamera = true
+		end
+	elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
+		S.userDraggingCamera = true
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		S.userThrowingKnife = false
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton2 then
+			S.userDraggingCamera = false
+		end
+	elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
+		S.userDraggingCamera = false
+	end
+end)
+
+local function HRP()
+	local c = LocalPlayer.Character
+	return c and c:FindFirstChild("HumanoidRootPart")
+end
+
+local function Hum()
+	local c = LocalPlayer.Character
+	return c and c:FindFirstChildOfClass("Humanoid")
+end
+
+local function isPlayerAlive(character)
+	if not character or not character.Parent then return false end
+	local hrp = character:FindFirstChild("HumanoidRootPart")
+	if not hrp or not hrp.Parent then return false end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	return humanoid and humanoid.Health > 0
+end
+
+local function hasTool(parent, name)
+	if not parent then return false end
+	for _, t in ipairs(parent:GetChildren()) do
+		if t:IsA("Tool") and t.Name:lower():find(name, 1, true) then return true end
+	end
+	return false
+end
+
+local function isKnifeHolder(plr)
+	if not plr or plr == LocalPlayer or not plr.Parent then return false end
+	if plr.Name == S.Murder then return true end
+	return hasTool(plr.Character, "knife") or hasTool(plr:FindFirstChildOfClass("Backpack"), "knife")
+end
+
+local function getMurderer()
+	if S.Murder then
+		local p = Players:FindFirstChild(S.Murder)
+		if p and p ~= LocalPlayer and p.Character and isPlayerAlive(p.Character) then return p end
+	end
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p ~= LocalPlayer and isKnifeHolder(p) and isPlayerAlive(p.Character) then return p end
+	end
+	return nil
+end
+
+local function isNearMurdererWithin(maxStuds)
+	local myRoot = HRP()
+	local murd = getMurderer()
+	if not myRoot or not murd or not murd.Character then return false end
+	local mRoot = murd.Character:FindFirstChild("HumanoidRootPart") or murd.Character:FindFirstChild("Torso") or murd.Character:FindFirstChild("UpperTorso")
+	if not mRoot then return false end
+	return (myRoot.Position - mRoot.Position).Magnitude <= (maxStuds or Cfg.AntiFlingMurdDistance)
+end
+
+local antiFlingSavedCollide = {}
+local antiFlingCachedChar = nil
+local antiFlingCachedParts = {}
+
+local function restoreAntiFlingCollide()
+	for part, prevCollide in pairs(antiFlingSavedCollide) do
+		if part and part.Parent and part:IsA("BasePart") then
+			pcall(function()
+				part.CanCollide = prevCollide
+			end)
+		end
+	end
+	table.clear(antiFlingSavedCollide)
+	antiFlingCachedChar = nil
+	table.clear(antiFlingCachedParts)
+end
+
+local function stopAntiFlingLoop()
+	pcall(function() RunService:UnbindFromRenderStep(Cfg.AntiFlingBind) end)
+	if S.antiFlingConn then
+		S.antiFlingConn:Disconnect()
+		S.antiFlingConn = nil
+	end
+	restoreAntiFlingCollide()
+end
+
+local function refreshAntiFlingParts(char)
+	table.clear(antiFlingCachedParts)
+	for _, part in ipairs(char:GetChildren()) do
+		if part:IsA("BasePart") then
+			antiFlingCachedParts[#antiFlingCachedParts + 1] = part
+		end
+	end
+	antiFlingCachedChar = char
+end
+
+local function stepAntiFlingPhysics()
+	if not Aim.AntiFling or S.destroyed then return end
+	if isNearMurdererWithin(Cfg.AntiFlingMurdDistance) then return end
+
+	local char = LocalPlayer.Character
+	if not char or not char.Parent then return end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local root = char:FindFirstChild("HumanoidRootPart")
+	if not hum or hum.Health <= 0 or not root or not root.Parent then return end
+
+	if antiFlingCachedChar ~= char or #antiFlingCachedParts == 0 then
+		refreshAntiFlingParts(char)
+	end
+
+	local maxHoriz = math.max(65, (hum.WalkSpeed or 16) * 3.2)
+	local maxHorizSq = maxHoriz * maxHoriz
+
+	for i = 1, #antiFlingCachedParts do
+		local part = antiFlingCachedParts[i]
+		if part and part.Parent then
+			local lv = part.AssemblyLinearVelocity
+			local av = part.AssemblyAngularVelocity
+			local horizSq = lv.X * lv.X + lv.Z * lv.Z
+			if horizSq > maxHorizSq or math.abs(lv.Y) > 135 then
+				local horiz = Vector3.new(lv.X, 0, lv.Z)
+				local clampedHoriz = horizSq > maxHorizSq and (horiz.Unit * maxHoriz) or horiz
+				part.AssemblyLinearVelocity = Vector3.new(clampedHoriz.X, math.clamp(lv.Y, -135, 95), clampedHoriz.Z)
+			end
+			if av.Magnitude > 14 then
+				part.AssemblyAngularVelocity = av.Unit * 14
+			end
+		end
+	end
+
+	if root.AssemblyLinearVelocity.Magnitude > 150 then
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+	end
+end
+
+S.fn.setAntiFlingEnabled = function(enabled)
+	Aim.AntiFling = enabled == true
+	stopAntiFlingLoop()
+	if Aim.AntiFling and not S.destroyed then
+		S.antiFlingConn = RunService.Stepped:Connect(stepAntiFlingPhysics)
+	end
+end
+
+local function findSafeGroundAtPos(pos, ignoreModel)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local ignore = { Workspace.CurrentCamera }
+	if ignoreModel then ignore[#ignore + 1] = ignoreModel end
+	params.FilterDescendantsInstances = ignore
+	params.IgnoreWater = true
+
+	local downRes = Workspace:Raycast(pos + Vector3.new(0, 6, 0), Vector3.new(0, -35, 0), params)
+	if downRes and downRes.Position then
+		return Vector3.new(pos.X, downRes.Position.Y + 3.0, pos.Z)
+	end
+	local upRes = Workspace:Raycast(pos - Vector3.new(0, 3, 0), Vector3.new(0, 18, 0), params)
+	if upRes and upRes.Position then
+		return Vector3.new(pos.X, math.max(pos.Y, upRes.Position.Y - 3.5), pos.Z)
+	end
+	return Vector3.new(pos.X, pos.Y + 1.5, pos.Z)
+end
+
+local function findNearestStandableLand(fromPos, ignoreModel)
+	if not fromPos then return nil end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local ignore = { Workspace.CurrentCamera }
+	if ignoreModel then ignore[#ignore + 1] = ignoreModel end
+	params.FilterDescendantsInstances = ignore
+	params.IgnoreWater = true
+
+	local function checkFloorAt(x, z, baseY)
+		local origin = Vector3.new(x, baseY + 14, z)
+		local hit = Workspace:Raycast(origin, Vector3.new(0, -48, 0), params)
+		if hit and hit.Instance and hit.Instance:IsA("BasePart") and hit.Instance.CanCollide and hit.Normal.Y >= 0.65 then
+			local standPos = Vector3.new(x, hit.Position.Y + 3.2, z)
+			local headCheck = Workspace:Raycast(standPos, Vector3.new(0, 4.5, 0), params)
+			if not headCheck then
+				return standPos
+			end
+		end
+		return nil
+	end
+
+	local direct = checkFloorAt(fromPos.X, fromPos.Z, fromPos.Y)
+	if direct then return direct end
+
+	local radii = { 4, 8, 13, 19, 26, 35, 46 }
+	local bestPos, bestDist = nil, math.huge
+	for _, r in ipairs(radii) do
+		for i = 0, 7 do
+			local angle = (i / 8) * math.pi * 2
+			local x = fromPos.X + math.cos(angle) * r
+			local z = fromPos.Z + math.sin(angle) * r
+			local cand = checkFloorAt(x, z, fromPos.Y)
+			if cand then
+				local d = (Vector3.new(cand.X, 0, cand.Z) - Vector3.new(fromPos.X, 0, fromPos.Z)).Magnitude
+				if d < bestDist then
+					bestDist = d
+					bestPos = cand
+				end
+			end
+		end
+		if bestPos then return bestPos end
+	end
+
+	return findSafeGroundAtPos(fromPos, ignoreModel)
+end
+
+local function teleportSafelyToPos(targetPos)
+	local char = LocalPlayer.Character
+	local root = HRP()
+	if not root or not isPlayerAlive(char) then return end
+	local safePos = findNearestStandableLand(targetPos, char) or findSafeGroundAtPos(targetPos, char)
+	pcall(function()
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+		root.CFrame = CFrame.new(safePos)
+	end)
+end
+
+local function isCharacterPart(inst)
+	if not inst then return false end
+	local cur = inst
+	while cur and cur ~= Workspace do
+		if cur:IsA("Model") and Players:GetPlayerFromCharacter(cur) then
+			return true
+		end
+		cur = cur.Parent
+	end
+	return false
+end
+
+local function restoreWallbangQueryParts()
+	for part, prevQuery in pairs(S.wallbangSavedQuery) do
+		if part and part.Parent and part:IsA("BasePart") then
+			pcall(function() part.CanQuery = prevQuery end)
+		end
+	end
+	table.clear(S.wallbangSavedQuery)
+end
+
+local function applyWallbangMapQueryBypass()
+	if not Aim.Wallbang or S.destroyed then
+		restoreWallbangQueryParts()
+		return
+	end
+	for _, desc in ipairs(Workspace:GetDescendants()) do
+		if desc:IsA("BasePart") and not desc:IsA("Terrain") and S.wallbangSavedQuery[desc] == nil and not isCharacterPart(desc) then
+			S.wallbangSavedQuery[desc] = desc.CanQuery
+			if desc.CanQuery then
+				desc.CanQuery = false
+			end
+		end
+	end
+end
+
+S.fn.setWallbangEnabled = function(enabled)
+	Aim.Wallbang = enabled == true
+	if S.wallbangLoopTask then
+		pcall(function() task.cancel(S.wallbangLoopTask) end)
+		S.wallbangLoopTask = nil
+	end
+	if Aim.Wallbang and not S.destroyed then
+		applyWallbangMapQueryBypass()
+		S.wallbangLoopTask = task.spawn(function()
+			while Aim.Wallbang and not S.destroyed do
+				applyWallbangMapQueryBypass()
+				task.wait(2.0)
+			end
+		end)
+	else
+		restoreWallbangQueryParts()
+	end
+end
+
+--==================================================
+-- AUTO FARM (24 SPD, THROTTLED CONTEST, CACHED NOCLIP)
+--==================================================
+local function applyAutoFarmNoClip(force)
+	local char = LocalPlayer.Character
+	if not char then return end
+	local now = os.clock()
+	if not force and S.autoFarmNoClipChar == char and (now - S.autoFarmLastNoClipScan) < 1.2 then
+		return
+	end
+	S.autoFarmNoClipChar = char
+	S.autoFarmLastNoClipScan = now
+	table.clear(S.autoFarmPartsCache)
+	for _, desc in ipairs(char:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			S.autoFarmPartsCache[#S.autoFarmPartsCache + 1] = desc
+			if S.autoFarmSavedCollide[desc] == nil then
+				S.autoFarmSavedCollide[desc] = desc.CanCollide
+			end
+			if desc.CanCollide then
+				desc.CanCollide = false
+			end
+		end
+	end
+end
+
+local function restoreAutoFarmCharacterState()
+	for part, prev in pairs(S.autoFarmSavedCollide) do
+		if part and part.Parent and part:IsA("BasePart") then
+			pcall(function() part.CanCollide = prev end)
+		end
+	end
+	table.clear(S.autoFarmSavedCollide)
+	table.clear(S.autoFarmPartsCache)
+	S.autoFarmNoClipChar = nil
+
+	local hum = Hum()
+	if hum and hum.Parent then
+		pcall(function()
+			hum.PlatformStand = false
+			hum.AutoRotate = (S.autoFarmSavedAutoRotate ~= nil) and S.autoFarmSavedAutoRotate or true
+			hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end)
+	end
+	S.autoFarmSavedAutoRotate = nil
+end
+
+local function restoreAutoFarmOrigin()
+	local char = LocalPlayer.Character
+	local root = HRP()
+	local refPos = (root and root.Position) or (S.autoFarmOriginCF and S.autoFarmOriginCF.Position)
+	restoreAutoFarmCharacterState()
+	S.autoFarmOriginCF = nil
+	if refPos and root and isPlayerAlive(char) then
+		local landPos = findNearestStandableLand(refPos, char)
+		pcall(function()
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+			if landPos then
+				root.CFrame = CFrame.new(landPos)
+			end
+		end)
+	end
+end
+
+local function isCoinContested(coinPos, myRoot)
+	if not coinPos then return false end
+	local myDist = myRoot and (Vector3.new(coinPos.X, 0, coinPos.Z) - Vector3.new(myRoot.Position.X, 0, myRoot.Position.Z)).Magnitude or math.huge
+	local myEta = myDist / math.max(1, Cfg.AutoFarmMaxSpeed)
+	local contestRadiusSq = Cfg.AutoFarmContestRadius * Cfg.AutoFarmContestRadius
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LocalPlayer and plr.Character and isPlayerAlive(plr.Character) then
+			local pRoot = plr.Character:FindFirstChild("HumanoidRootPart")
+			local pHum = plr.Character:FindFirstChildOfClass("Humanoid")
+			if pRoot and pRoot:IsA("BasePart") then
+				local pPos = pRoot.Position
+				local dx = coinPos.X - pPos.X
+				local dz = coinPos.Z - pPos.Z
+				local distSq = dx * dx + dz * dz
+				if distSq <= contestRadiusSq then
+					return true
+				end
+
+				local dist = math.sqrt(distSq)
+				local vel = pRoot.AssemblyLinearVelocity
+				local horizVel = Vector3.new(vel.X, 0, vel.Z)
+				local speed = horizVel.Magnitude
+				if speed < 2 and pHum and pHum.MoveDirection.Magnitude > 0.1 then
+					speed = math.max(14, pHum.WalkSpeed or 16)
+					horizVel = pHum.MoveDirection.Unit * speed
+				end
+
+				if speed > 3 and dist > 0.5 then
+					local dirToCoin = Vector3.new(dx / dist, 0, dz / dist)
+					if horizVel.Unit:Dot(dirToCoin) >= 0.65 then
+						local theirEta = dist / math.max(8, speed)
+						if theirEta <= (myEta * Cfg.AutoFarmContestEtaMargin) + 0.35 then
+							return true
+						end
+					end
+				end
+			end
+		end
+	end
+	return false
+end
+
+local function isInLobbyPath(inst)
+	local cur = inst
+	while cur and cur ~= Workspace do
+		local n = string.lower(cur.Name or "")
+		if n:find("lobby", 1, true) or n:find("spawn", 1, true) or n:find("template", 1, true) then
+			return true
+		end
+		cur = cur.Parent
+	end
+	return false
+end
+
+local function isCoinCollectable(part)
+	return part and part.Parent and part:IsDescendantOf(Workspace) and part.Transparency < 0.9 and part.CanTouch ~= false
+end
+
+local function getCoinParts()
+	local coins = {}
+	local seen = {}
+	for _, desc in ipairs(Workspace:GetDescendants()) do
+		if (desc:IsA("BasePart") or desc:IsA("Model")) and not isInLobbyPath(desc) then
+			local n = string.lower(desc.Name or "")
+			if n:find("coin", 1, true) and not isCharacterPart(desc) then
+				local target = desc:IsA("BasePart") and desc or desc:FindFirstChildWhichIsA("BasePart", true)
+				if target and isCoinCollectable(target) and not seen[target] then
+					seen[target] = true
+					coins[#coins + 1] = { container = desc, part = target }
+				end
+			end
+		end
+	end
+	return coins
+end
+
+local function getCoinPartsCached(forceRefresh)
+	local now = os.clock()
+	if not forceRefresh and now < S.coinCacheExpires and #S.coinCache > 0 then
+		local alive = {}
+		for _, item in ipairs(S.coinCache) do
+			if isCoinCollectable(item.part) then
+				alive[#alive + 1] = item
+			end
+		end
+		if #alive > 0 then
+			return alive
+		end
+	end
+	local fresh = getCoinParts()
+	S.coinCache = fresh
+	S.coinCacheExpires = now + Cfg.AutoFarmCoinCacheTTL
+	return fresh
+end
+
+local function pickBestCoinFromList(coins, root, ignoreContested)
+	local bestPart, bestScore = nil, math.huge
+	for _, item in ipairs(coins) do
+		local p = item.part
+		if isCoinCollectable(p) then
+			local pos = p.Position
+			local contested = isCoinContested(pos, root)
+			if not ignoreContested or not contested then
+				local score = (root.Position - pos).Magnitude + (contested and 500 or 0)
+				if score < bestScore then
+					bestScore = score
+					bestPart = p
+				end
+			end
+		end
+	end
+	return bestPart
+end
+
+local function getNearestAutoFarmCoin()
+	local root = HRP()
+	if not root then return nil end
+	local coins = getCoinPartsCached(false)
+	local bestPart = pickBestCoinFromList(coins, root, true)
+	if not bestPart then
+		coins = getCoinPartsCached(true)
+		bestPart = pickBestCoinFromList(coins, root, true) or pickBestCoinFromList(coins, root, false)
+	end
+	return bestPart
+end
+
+local function getHeadToRootOffset(char, root)
+	local head = char and char:FindFirstChild("Head")
+	if head and head:IsA("BasePart") and root then
+		local dy = head.Position.Y - root.Position.Y
+		if dy > 0.2 and dy < 5 then
+			return dy
+		end
+	end
+	return 1.5
+end
+
+local function layDownUndergroundAt(root, hum, pos, yaw)
+	applyAutoFarmNoClip(false)
+	local layCF = CFrame.new(pos.X, pos.Y - Cfg.AutoFarmUnderDepth, pos.Z)
+		* CFrame.Angles(0, yaw or 0, 0)
+		* CFrame.Angles(math.rad(-90), 0, 0)
+	hum.AutoRotate = false
+	hum.Sit = false
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
+	root.CFrame = layCF
+end
+
+local function popHeadUpUnderCoin(char, root, hum, coinPos, yaw)
+	applyAutoFarmNoClip(false)
+	local headOffset = getHeadToRootOffset(char, root)
+	local popY = (coinPos.Y - headOffset) - Cfg.AutoFarmHeadReach
+	local popCF = CFrame.new(coinPos.X, popY, coinPos.Z) * CFrame.Angles(0, yaw or 0, 0)
+	hum.AutoRotate = false
+	hum.Sit = false
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
+	root.CFrame = popCF
+end
+
+local function refreshAutoFarmLoopState()
+	if S.autoFarmTask then
+		pcall(function() task.cancel(S.autoFarmTask) end)
+		S.autoFarmTask = nil
+	end
+
+	if not Vis.AutoFarm or S.destroyed then
+		restoreAutoFarmOrigin()
+		return
+	end
+
+	local startRoot = HRP()
+	local startHum = Hum()
+	if startRoot and isPlayerAlive(LocalPlayer.Character) and not S.autoFarmOriginCF then
+		S.autoFarmOriginCF = startRoot.CFrame
+	end
+	if startHum and S.autoFarmSavedAutoRotate == nil then
+		S.autoFarmSavedAutoRotate = startHum.AutoRotate
+	end
+	applyAutoFarmNoClip(true)
+
+	S.autoFarmTask = task.spawn(function()
+		while Vis.AutoFarm and not S.destroyed do
+			if hasActiveRound() and isLocalPlayerInActiveRound() and isPlayerAlive(LocalPlayer.Character) then
+				local coinPart = getNearestAutoFarmCoin()
+				if coinPart and isCoinCollectable(coinPart) then
+					local yaw = 0
+					local cancelledForContest = false
+					local lastContestCheck = 0
+					local cachedContested = false
+
+					while Vis.AutoFarm and not S.destroyed and isCoinCollectable(coinPart) and hasActiveRound() do
+						local root = HRP()
+						local hum = Hum()
+						if not root or not hum or hum.Health <= 0 then break end
+
+						local coinPos = coinPart.Position
+						local curPos = root.Position
+						local flatDelta = Vector3.new(coinPos.X - curPos.X, 0, coinPos.Z - curPos.Z)
+						local flatDist = flatDelta.Magnitude
+						if flatDist <= 1.35 then
+							break
+						end
+
+						local now = os.clock()
+						if (now - lastContestCheck) >= 0.12 then
+							lastContestCheck = now
+							cachedContested = isCoinContested(coinPos, root)
+						end
+						if flatDist > 7 and cachedContested then
+							cancelledForContest = true
+							break
+						end
+
+						local dt = RunService.Heartbeat:Wait()
+						local stepDist = math.min(flatDist, Cfg.AutoFarmMaxSpeed * math.clamp(dt, 0.001, 0.1))
+						local dir = flatDelta.Unit
+						yaw = math.atan2(-dir.X, -dir.Z)
+						local nextPos = Vector3.new(curPos.X + dir.X * stepDist, coinPos.Y, curPos.Z + dir.Z * stepDist)
+						layDownUndergroundAt(root, hum, nextPos, yaw)
+					end
+
+					if not cancelledForContest then
+						local char = LocalPlayer.Character
+						local root = HRP()
+						local hum = Hum()
+						if Vis.AutoFarm and not S.destroyed and isCoinCollectable(coinPart) and char and root and hum and hum.Health > 0 then
+							local popDeadline = os.clock() + Cfg.AutoFarmCollectDelay
+							while Vis.AutoFarm and not S.destroyed and isCoinCollectable(coinPart) and os.clock() < popDeadline do
+								local c = LocalPlayer.Character
+								local r = HRP()
+								local h = Hum()
+								if not c or not r or not h or h.Health <= 0 then break end
+								popHeadUpUnderCoin(c, r, h, coinPart.Position, yaw)
+								RunService.Heartbeat:Wait()
+							end
+
+							local rAfter = HRP()
+							local hAfter = Hum()
+							if rAfter and hAfter and hAfter.Health > 0 then
+								local cPos = coinPart.Parent and coinPart.Position or rAfter.Position
+								layDownUndergroundAt(rAfter, hAfter, cPos, yaw)
+							end
+						end
+					end
+				else
+					restoreAutoFarmCharacterState()
+					task.wait(0.2)
+				end
+			else
+				restoreAutoFarmCharacterState()
+				task.wait(0.35)
+			end
+		end
+		restoreAutoFarmOrigin()
+	end)
+end
